@@ -1,0 +1,51 @@
+%% IDENTIX status update and audit workflow.
+%% Evidence: ComplaintDAO.updateStatus lines 210-307,
+%% AdminComplaintsPanel.updateStatus lines 441-455,
+%% database_setup.sql triggers trg_complaint_before_update,
+%% trg_complaint_after_update, trg_history_block_update,
+%% trg_history_block_delete, and NotificationDAO.insert.
+sequenceDiagram
+    autonumber
+    actor Admin
+    participant P as AdminComplaintsPanel
+    participant D as ComplaintDAO
+    participant DB as MySQL
+    participant N as NotificationDAO
+    participant M as EmailService
+
+    Admin->>P: Select complaint and click In Progress, Resolved or Reject
+    P->>Admin: Prompt for remarks
+    Admin-->>P: Remarks, possibly blank
+    P->>D: updateStatus(admin, complaintId, newStatus, remarks)
+    D->>D: Check newStatus is one of the four ENUM values
+    D->>DB: setAutoCommit(false)
+    D->>DB: SELECT status, dept_id, citizen_id, tracking_id, subject ... FOR UPDATE OF c
+    DB-->>D: Current row, locked for this transaction
+
+    alt officer and department mismatch
+        D->>DB: rollback()
+        D-->>P: SQLException: complaint belongs to another department
+    else authorized
+        D->>DB: SET @current_admin_id = admin.id
+        D->>DB: UPDATE complaints SET status, admin_remarks, assigned_admin_id
+        DB->>DB: trg_complaint_before_update sets or clears resolved_at
+        DB->>DB: trg_complaint_after_update inserts a history row when status changed
+
+        alt status really changed
+            D->>DB: SELECT latest history row to verify the trigger wrote it
+            D->>N: insert STATUS_CHANGED, RESOLVED or REJECTED notification
+            N->>DB: INSERT notifications on the same connection
+            D->>DB: Read citizen email for the post-commit message
+            D->>DB: commit()
+            D->>M: sendStatusUpdate after commit
+            M-->>Admin: Email is asynchronous and best-effort
+        else same status, remark-only update
+            D->>DB: commit()
+            Note over D,M: No history row, no notification and no email.
+        end
+
+        D-->>P: true
+        P->>P: Refresh table and status history
+    end
+
+    D->>DB: finally: SET @current_admin_id = NULL and restore autoCommit

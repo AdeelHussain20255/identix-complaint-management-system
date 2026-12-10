@@ -1,0 +1,40 @@
+%% IDENTIX complaint lifecycle as implemented.
+%% Evidence: ComplaintDAO.STATUSES, ComplaintDAO.submitComplaint,
+%% ComplaintDAO.updateStatus, AdminComplaintsPanel action buttons,
+%% database_setup.sql triggers trg_complaint_before_update and
+%% trg_complaint_after_update.
+stateDiagram-v2
+    [*] --> Pending : submitComplaint inserts status 'Pending'
+
+    Pending --> InProgress : admin selects In Progress
+    Pending --> Resolved : admin selects Resolved
+    Pending --> Rejected : admin selects Rejected
+
+    InProgress --> Resolved : admin selects Resolved
+    InProgress --> Rejected : admin selects Rejected
+
+    Resolved --> InProgress : admin reopens
+    Resolved --> Rejected : admin reclassifies
+
+    Rejected --> InProgress : admin reopens
+    Rejected --> Resolved : admin resolves
+
+    state "In Progress" as InProgress
+
+    note right of Pending
+        updateStatus validates only that the new value is one of the
+        four ENUM values. There is no enforced transition matrix.
+        The UI always enables In Progress, Resolved and Rejected.
+        Pending is normally assigned only by submitComplaint; the DAO
+        itself would accept a direct call with 'Pending' as well.
+    end note
+
+    note left of Resolved
+        trg_complaint_before_update sets resolved_at = NOW() when the
+        status enters Resolved and clears it when it leaves Resolved.
+        trg_complaint_after_update writes one history row only when
+        OLD.status differs from NEW.status.
+        Selecting the current status again (remark-only update) keeps
+        the state, writes no history row and sends no notification or
+        email.
+    end note

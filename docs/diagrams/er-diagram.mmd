@@ -1,0 +1,128 @@
+%% IDENTIX complete relational ER diagram.
+%% Evidence: database_setup.sql (8 tables, 5 triggers, 2 views),
+%% notifications.sql and complaint_attachments.sql (2 additive tables).
+%% Cardinality notes: |o = zero or one, || = exactly one, o{ = zero or many.
+erDiagram
+    PROVINCES ||--o{ CITIES : "contains"
+
+    CITIES |o--o{ CITIZENS : "city of"
+
+    DEPARTMENTS ||--o{ CATEGORIES : "owns"
+
+    DEPARTMENTS |o--o{ ADMINS : "employs"
+
+    CITIZENS ||--o{ COMPLAINTS : "files"
+
+    CATEGORIES ||--o{ COMPLAINTS : "classifies"
+
+    ADMINS |o--o{ COMPLAINTS : "assigned to"
+
+    COMPLAINTS ||--|{ COMPLAINT_STATUS_HISTORY : "logs"
+
+    ADMINS |o--o{ COMPLAINT_STATUS_HISTORY : "changes"
+
+    CITIZENS ||--o{ NOTIFICATIONS : "receives"
+
+    COMPLAINTS |o--o{ NOTIFICATIONS : "references"
+
+    COMPLAINTS ||--o{ COMPLAINT_ATTACHMENTS : "has"
+
+    PROVINCES {
+        INT province_id PK "UNSIGNED AUTO_INCREMENT"
+        VARCHAR name UK "VARCHAR(50), NOT NULL, UNIQUE"
+    }
+
+    CITIES {
+        INT city_id PK "AUTO_INCREMENT"
+        VARCHAR name "VARCHAR(60), NOT NULL"
+        INT province_id FK "UNSIGNED, NOT NULL, REFERENCES provinces"
+    }
+
+    DEPARTMENTS {
+        INT dept_id PK "AUTO_INCREMENT"
+        VARCHAR name UK "VARCHAR(80), NOT NULL, UNIQUE"
+        VARCHAR description "VARCHAR(255), NULL"
+        VARCHAR contact_email "VARCHAR(100), NULL"
+    }
+
+    CATEGORIES {
+        INT category_id PK "AUTO_INCREMENT"
+        VARCHAR name UK "VARCHAR(80), NOT NULL, UNIQUE"
+        INT dept_id FK "NOT NULL, REFERENCES departments"
+    }
+
+    ADMINS {
+        INT id PK "AUTO_INCREMENT"
+        VARCHAR username UK "VARCHAR(50), NOT NULL, UNIQUE"
+        CHAR password_hash "CHAR(64), SHA-256(salt + password)"
+        CHAR salt "CHAR(32), 32 hex characters"
+        VARCHAR full_name "VARCHAR(100), NOT NULL"
+        VARCHAR email UK "VARCHAR(100), NOT NULL, UNIQUE"
+        VARCHAR role "ENUM(SUPER_ADMIN, DEPT_OFFICER)"
+        INT dept_id FK "NULL only for SUPER_ADMIN, REFERENCES departments"
+        TINYINT is_active "Default 1"
+        DATETIME created_at "Default CURRENT_TIMESTAMP"
+    }
+
+    CITIZENS {
+        INT id PK "AUTO_INCREMENT"
+        CHAR cnic UK "CHAR(13), 13-digit CHECK, UNIQUE"
+        VARCHAR first_name "VARCHAR(50), NOT NULL"
+        VARCHAR last_name "VARCHAR(50), NOT NULL"
+        VARCHAR gender "ENUM(Male, Female, Other)"
+        DATE date_of_birth "NULL"
+        VARCHAR email UK "VARCHAR(100), NOT NULL, UNIQUE"
+        VARCHAR phone "VARCHAR(20), NULL"
+        VARCHAR address "VARCHAR(255), NULL"
+        INT city_id FK "NULL, REFERENCES cities"
+        CHAR password_hash "CHAR(64), SHA-256(salt + password)"
+        CHAR salt "CHAR(32)"
+        TINYINT is_active "Soft delete: 1 active, 0 inactive"
+        DATETIME registered_date "Default CURRENT_TIMESTAMP"
+    }
+
+    COMPLAINTS {
+        INT id PK "AUTO_INCREMENT"
+        VARCHAR tracking_id UK "VARCHAR(20), CMP-YYYY-NNNNNN, UNIQUE"
+        INT citizen_id FK "NOT NULL, REFERENCES citizens"
+        INT category_id FK "NOT NULL, REFERENCES categories"
+        VARCHAR subject "VARCHAR(150), NOT NULL"
+        TEXT description "NOT NULL"
+        VARCHAR status "ENUM(Pending, In Progress, Resolved, Rejected)"
+        INT assigned_admin_id FK "NULL, REFERENCES admins"
+        TEXT admin_remarks "NULL, latest remarks"
+        DATETIME submitted_at "Default CURRENT_TIMESTAMP"
+        DATETIME updated_at "ON UPDATE CURRENT_TIMESTAMP"
+        DATETIME resolved_at "Set/cleared by trigger"
+    }
+
+    COMPLAINT_STATUS_HISTORY {
+        INT history_id PK "AUTO_INCREMENT"
+        INT complaint_id FK "NOT NULL, REFERENCES complaints"
+        VARCHAR old_status "NULL only on the first row"
+        VARCHAR new_status "NOT NULL"
+        INT changed_by_admin_id FK "NULL means citizen/system, REFERENCES admins"
+        TEXT remarks "Snapshot of admin_remarks"
+        DATETIME changed_at "Default CURRENT_TIMESTAMP"
+    }
+
+    NOTIFICATIONS {
+        INT notification_id PK "AUTO_INCREMENT"
+        INT citizen_id FK "NOT NULL, REFERENCES citizens"
+        INT complaint_id FK "NULL for REGISTRATION, REFERENCES complaints"
+        VARCHAR notification_type "ENUM(REGISTRATION, COMPLAINT_SUBMITTED, STATUS_CHANGED, RESOLVED, REJECTED)"
+        VARCHAR title "VARCHAR(150), NOT NULL"
+        TEXT message "NOT NULL"
+        TINYINT is_read "Default 0"
+        DATETIME created_at "Default CURRENT_TIMESTAMP"
+    }
+
+    COMPLAINT_ATTACHMENTS {
+        INT attachment_id PK "AUTO_INCREMENT"
+        INT complaint_id FK "NOT NULL, REFERENCES complaints"
+        VARCHAR file_name "VARCHAR(255), original filename"
+        VARCHAR file_path UK "VARCHAR(500), relative path inside uploads/, UNIQUE"
+        VARCHAR file_type "ENUM(IMAGE, VIDEO)"
+        BIGINT file_size "CHECK (file_size > 0)"
+        DATETIME uploaded_at "Default CURRENT_TIMESTAMP"
+    }

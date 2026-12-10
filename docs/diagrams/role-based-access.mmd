@@ -1,0 +1,54 @@
+%% IDENTIX role-based data access.
+%% Evidence: LoginFrame, CitizenDashboardFrame (tracking ownership),
+%% ComplaintDAO.getComplaints and updateStatus,
+%% ReportDAO.getAvailableDepartments and resolveDepartmentId,
+%% AttachmentDAO.getForComplaint, NotificationDAO citizen scoping,
+%% AdminDAO.login and CitizenDAO.login.
+flowchart LR
+
+    subgraph ROLES["Authenticated roles"]
+        CIT["Citizen<br/>email + password"]
+        SA["Super Admin<br/>SUPER_ADMIN"]
+        OFF["Department Officer<br/>DEPT_OFFICER"]
+    end
+
+    subgraph UI["Swing entry points"]
+        CUI["CitizenDashboardFrame<br/>profile, complaints, notifications,<br/>submit, track"]
+        AUI["AdminMainFrame<br/>citizens, complaints,<br/>statistics, reports"]
+    end
+
+    subgraph ENFORCEMENT["DAO and UI enforcement"]
+        CIT_SCOPE["Citizen-scoped access<br/>citizen_id = logged-in id<br/>NotificationDAO scoping<br/>tracking ownership check"]
+        COMPLAINT_SCOPE["ComplaintDAO.getComplaints<br/>officer filter: dept_id = ?"]
+        UPDATE_SCOPE["ComplaintDAO.updateStatus<br/>department check after row lock"]
+        REPORT_SCOPE["ReportDAO<br/>officer department mismatch rejected<br/>before the report query"]
+        ATTACH_SCOPE["AttachmentDAO.getForComplaint<br/>department check before file access"]
+    end
+
+    DB[("MySQL citizen_management")]
+
+    CIT -->|"citizen login"| CUI
+    SA -->|"admin login"| AUI
+    OFF -->|"admin login"| AUI
+
+    CUI --> CIT_SCOPE
+    AUI --> ROLE{"admin.isSuperAdmin()"}
+
+    ROLE -->|"true"| ALL["Super Admin scope<br/>all departments, all complaints,<br/>any report, any attachment"]
+    ROLE -->|"false"| OWN["Officer scope<br/>only admin.dept_id"]
+
+    CUI --> DB
+    CIT_SCOPE --> DB
+    ALL --> COMPLAINT_SCOPE
+    ALL --> UPDATE_SCOPE
+    ALL --> REPORT_SCOPE
+    ALL --> ATTACH_SCOPE
+    OWN --> COMPLAINT_SCOPE
+    OWN --> UPDATE_SCOPE
+    OWN --> REPORT_SCOPE
+    OWN --> ATTACH_SCOPE
+
+    COMPLAINT_SCOPE --> DB
+    UPDATE_SCOPE --> DB
+    REPORT_SCOPE --> DB
+    ATTACH_SCOPE --> DB

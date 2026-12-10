@@ -1,0 +1,55 @@
+%% IDENTIX complaint submission transaction.
+%% Evidence: ComplaintDAO.submitComplaint(Complaint, List<File>) lines 49-147,
+%% AttachmentService.copyIntoComplaintFolder lines 144-209,
+%% AttachmentDAO.insertBatch lines 28-46, NotificationDAO.insert lines 29-44,
+%% AdminDAO.getAlertRecipients lines 47-52, EmailService lines 86-189.
+sequenceDiagram
+    autonumber
+    actor Citizen
+    participant UI as CitizenDashboardFrame
+    participant DAO as ComplaintDAO
+    participant ATT as AttachmentService and AttachmentDAO
+    participant DB as MySQL
+    participant N as NotificationDAO
+    participant M as EmailService
+
+    Citizen->>UI: Complete form and choose optional attachments
+    UI->>UI: Validate fields and AttachmentService.validateSelection()
+    UI->>DAO: submitComplaint(complaint, files)
+
+    DAO->>DB: setAutoCommit(false)
+    DAO->>DB: INSERT complaints with TMP-UUID tracking_id and 'Pending'
+    DB-->>DAO: generated id via RETURN_GENERATED_KEYS
+    DAO->>DB: UPDATE complaints SET tracking_id = CMP-YYYY-NNNNNN
+    Note over DAO,DB: The AFTER INSERT trigger writes the first history row.
+
+    alt files were selected
+        DAO->>ATT: copyIntoComplaintFolder(files, trackingId)
+        ATT->>ATT: Re-validate limits and create a new uploads/tracking-id folder
+        ATT-->>DAO: attachment metadata rows
+        DAO->>ATT: AttachmentDAO.insertBatch(connection, id, rows)
+        ATT->>DB: INSERT complaint_attachments on the same connection
+    end
+
+    DAO->>N: insert COMPLAINT_SUBMITTED notification
+    N->>DB: INSERT notifications on the same connection
+    DAO->>DB: Read citizen, category, department and alert recipients
+    Note over DAO,DB: Email context is read before commit so the shared<br/>connection is never used by the mail worker.
+
+    DAO->>DB: commit()
+    alt commit succeeded
+        DAO->>M: sendSubmissionConfirmation and admin alerts
+        M-->>Citizen: Email after commit, asynchronous and best-effort
+        DAO-->>UI: tracking ID
+        UI->>UI: Show tracking ID and refresh notification badge
+    else failure before commit was attempted
+        DAO->>DB: rollback()
+        DAO->>ATT: delete only files copied by this submission
+        DAO-->>UI: SQLException
+    else commit() itself threw
+        DAO->>DB: attempt rollback
+        Note over DAO,ATT: Copied files are preserved because the<br/>commit outcome is unknown.
+        DAO-->>UI: original exception
+    end
+
+    DAO->>DB: finally: restore the previous autoCommit value

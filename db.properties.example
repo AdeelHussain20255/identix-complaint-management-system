@@ -1,0 +1,11 @@
+# ---------------------------------------------------------------
+#  IDENTIX database configuration TEMPLATE
+#  1. Copy this file to  db.properties  (same folder as build.xml)
+#  2. Put your real MySQL credentials in db.properties
+#  db.properties is listed in .gitignore - never commit it.
+# ---------------------------------------------------------------
+db.host=localhost
+db.port=3306
+db.name=citizen_management
+db.user=root
+db.password=atomix

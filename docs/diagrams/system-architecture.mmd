@@ -1,0 +1,63 @@
+%% IDENTIX system architecture.
+%% Evidence: src/citizen/ui, src/citizen/dao, src/citizen/util,
+%% src/citizen/model, database_setup.sql, notifications.sql,
+%% complaint_attachments.sql, manifest.mf and project.properties.
+flowchart TB
+
+    subgraph PRESENTATION["Presentation layer - Java Swing on the EDT"]
+        LOGIN["LoginFrame<br/>admin and citizen login tabs"]
+        CITIZEN_UI["CitizenDashboardFrame<br/>profile, complaints, notifications,<br/>submit complaint, track complaint"]
+        ADMIN_UI["AdminMainFrame<br/>citizens, complaints, statistics, reports"]
+        DIALOGS["NotificationPanel<br/>AdminComplaintsPanel<br/>AdminReportsPanel"]
+    end
+
+    subgraph APPLICATION["Application layer - Java 11"]
+        MODELS["Model classes<br/>Citizen, Admin, Complaint, StatusHistory,<br/>Notification, ComplaintAttachment,<br/>Department, ComplaintReportRow"]
+        DAOS["DAO classes<br/>CitizenDAO, AdminDAO, ComplaintDAO,<br/>NotificationDAO, AttachmentDAO,<br/>ReportDAO, LookupDAO"]
+        DB_MANAGER["DatabaseManager<br/>shared JDBC connection<br/>salted SHA-256 hashing"]
+        ATTACH_SVC["AttachmentService<br/>validate and copy media"]
+        PDF_SVC["ComplaintReportPdfGenerator<br/>Apache PDFBox"]
+        MAIL_SVC["EmailService<br/>single daemon worker"]
+        THEME["AppTheme<br/>palette, fonts, buttons"]
+    end
+
+    subgraph DATABASE["MySQL 8 - citizen_management"]
+        TABLES["10 tables<br/>8 created by database_setup.sql<br/>2 created by migrations"]
+        VIEWS["2 views<br/>vw_complaint_details<br/>vw_citizen_complaint_summary"]
+        TRIGGERS["5 triggers<br/>status history, resolved_at,<br/>append-only audit guard"]
+    end
+
+    subgraph STORAGE["Local file system"]
+        UPLOADS["uploads/tracking-id/<br/>JPG, JPEG, PNG, MP4"]
+        PDF_OUT["User-selected PDF file"]
+    end
+
+    SMTP["Gmail SMTP<br/>optional, port 587, STARTTLS"]
+
+    THEME -.-> LOGIN
+    THEME -.-> CITIZEN_UI
+    THEME -.-> ADMIN_UI
+
+    LOGIN -->|"successful admin login"| ADMIN_UI
+    LOGIN -->|"successful citizen login"| CITIZEN_UI
+
+    CITIZEN_UI -->|"profile, submit, track"| DAOS
+    ADMIN_UI -->|"citizens, complaints, reports"| DAOS
+    DIALOGS -->|"queries and updates"| DAOS
+    DAOS --> MODELS
+
+    DAOS -->|"JDBC PreparedStatement"| DB_MANAGER
+    DB_MANAGER -->|"one shared Connection"| TABLES
+    TABLES -->|"triggers fire on insert/update"| TRIGGERS
+    TABLES -->|"view definitions"| VIEWS
+    VIEWS -->|"SELECT used by DAOs"| DAOS
+
+    DAOS -->|"copy files and metadata"| ATTACH_SVC
+    ATTACH_SVC -->|"write and read"| UPLOADS
+
+    DAOS -->|"post-commit, asynchronous"| MAIL_SVC
+    MAIL_SVC -->|"JavaMail 1.6.2"| SMTP
+
+    ADMIN_UI -->|"department report rows"| PDF_SVC
+    DAOS -->|"report query result"| PDF_SVC
+    PDF_SVC -->|"temporary file then move"| PDF_OUT

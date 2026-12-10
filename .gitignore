@@ -1,0 +1,33 @@
+# Built project output
+build/
+dist/
+
+# Local configuration (must not be committed)
+db.properties
+mail.properties
+
+# User-uploaded media
+uploads/
+
+# Generated media reports
+*.pdf (generated personal reports)
+
+# IDE/tool specific
+.idea/
+.vscode/
+.mvn/
+
+# Python/pip cache
+__pycache__/
+*.pyc
+pip-log.txt
+pip-delete-this-d-file.txt
+
+# npm/puppeteer intermediates
+temp_prd.html
+
+# Test artifacts
+test_pdf.pdf
+
+# Windows thumbnail cache
+Thumbs.db
