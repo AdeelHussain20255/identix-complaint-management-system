@@ -371,53 +371,6 @@ FROM (
 ) AS category_list
 JOIN departments ON departments.name = category_list.department;
 
--- Create default admin accounts
--- Password hash = SHA-256(salt + password)
-
--- Default login credentials:
--- admin / admin123 (Super Admin)
--- water_officer / officer123 (Water Supply)
--- gas_officer / officer123 (Gas)
--- roads_officer / officer123 (Roads & Infrastructure)
-
-INSERT INTO admins (username, password_hash, salt, full_name, email, role, dept_id)
-VALUES
-    (
-        'admin',
-        SHA2(CONCAT('9f2c1ab07d3e45f68a1b2c3d4e5f6071', 'admin123'), 256),
-        '9f2c1ab07d3e45f68a1b2c3d4e5f6071',
-        'Saim Arshad',
-        'admin@cms.gov.pk',
-        'SUPER_ADMIN',
-        NULL
-    ),
-    (
-        'water_officer',
-        SHA2(CONCAT('1a2b3c4d5e6f708192a3b4c5d6e7f801', 'officer123'), 256),
-        '1a2b3c4d5e6f708192a3b4c5d6e7f801',
-        'Water Dept Officer',
-        'water.officer@cms.gov.pk',
-        'DEPT_OFFICER',
-        (SELECT dept_id FROM departments WHERE name = 'Water Supply')
-    ),
-    (
-        'gas_officer',
-        SHA2(CONCAT('2b3c4d5e6f708192a3b4c5d6e7f80192', 'officer123'), 256),
-        '2b3c4d5e6f708192a3b4c5d6e7f80192',
-        'Gas Dept Officer',
-        'gas.officer@cms.gov.pk',
-        'DEPT_OFFICER',
-        (SELECT dept_id FROM departments WHERE name = 'Gas')
-    ),
-    (
-        'roads_officer',
-        SHA2(CONCAT('3c4d5e6f708192a3b4c5d6e7f8019203', 'officer123'), 256),
-        '3c4d5e6f708192a3b4c5d6e7f8019203',
-        'Roads Dept Officer',
-        'roads.officer@cms.gov.pk',
-        'DEPT_OFFICER',
-        (SELECT dept_id FROM departments WHERE name = 'Roads & Infrastructure')
-    );
 
 
 SELECT 'IDENTIX database created successfully!' AS Message;

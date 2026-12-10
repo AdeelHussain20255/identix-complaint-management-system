@@ -356,8 +356,9 @@ order:
 | # | Script | Required | Purpose |
 |---|---|---|---|
 | 1 | `database_setup.sql` | Fresh install only | Creates `citizen_management`, 8 tables, 5 triggers, 2 views, lookup data, and 4 admin accounts |
-| 2 | `notifications.sql` | Required | Creates the `notifications` table |
-| 3 | `complaint_attachments.sql` | Required | Creates the `complaint_attachments` table |
+| 2 | admin_accounts.sql | Required | Provisions all seven standard demo administrator accounts (idempotent) |
+| 3 | `notifications.sql` | Required | Creates the `notifications` table |
+| 4 | `complaint_attachments.sql` | Required | Creates the `complaint_attachments` table |
 | 4 | `sample_data.sql` | Optional | Inserts 4 demo citizens and 8 sample complaints |
 | 5 | `report_queries.sql` | Optional | Read-only demonstration queries for reports/viva |
 
@@ -453,28 +454,44 @@ failures are logged and never roll back a complaint or status change.
 | Java 11 module-location warning | Expected when compiling with a newer JDK; not a build failure. |
 
 ## Demo accounts
+The standard setup seeds seven administrator accounts via `admin_accounts.sql`.
+Demo citizens appear only after running `sample_data.sql`.
 
-The standard setup seeds four administrator accounts. Demo citizens appear
-only after running `sample_data.sql`.
-
-| Role | Login | Password | Scope |
+| Role | Username | Password | Department |
 |---|---|---|---|
-| Super Admin | `admin` | `admin123` | All departments |
-| Water Supply Officer | `water_officer` | `officer123` | Water Supply |
-| Gas Officer | `gas_officer` | `officer123` | Gas |
-| Roads Officer | `roads_officer` | `officer123` | Roads & Infrastructure |
-| Demo citizens (with `sample_data.sql`) | `ayesha@example.com`, `bilal@example.com`, `fatima@example.com`, `usman@example.com` | `citizen123` | Citizen portal |
+| SUPER_ADMIN | `admin` | `admin123` | All departments (no department) |
+| DEPT_OFFICER | `water_officer` | `officer123` | Water Supply |
+| DEPT_OFFICER | `gas_officer` | `officer123` | Gas |
+| DEPT_OFFICER | `electricity_officer` | `officer123` | Electricity |
+| DEPT_OFFICER | `sanitation_officer` | `officer123` | Sanitation |
+| DEPT_OFFICER | `roads_officer` | `officer123` | Roads & Infrastructure |
+| DEPT_OFFICER | `general_officer` | `officer123` | General Administration |
 
-Notes:
+All six officer accounts share the password `officer123`. The SUPER_ADMIN uses `admin123`.
 
-- Citizens log in with their **email address**; administrators log in with
-  their **username**.
-- Electricity, Sanitation, and General Administration have no seeded officer
-  accounts in the standard setup.
-- These credentials are for local coursework/demo use only. Change or remove
-  them before any real deployment.
+**Important**: These are coursework/demo credentials only. **Must be changed
+before any real deployment.**
 
-## Complaint attachments
+**How to customize credentials**:
+- **Before first run**: Edit `admin_accounts.sql` and change the username, password,
+or salt in any of the seven `INSERT IGNORE` lines. The password hash must be
+computed as `SHA2(UTF-8(salt + password), 256)` where salt is a 32-character
+hex string.
+- **After accounts are created**: To change a password, use a standalone SQL UPDATE
+(outside `admin_accounts.sql`):
+  ```sql
+  UPDATE admins SET salt = 'new32hexsalt', password_hash = SHA2(UTF-8('new32hexsalt' + 'newpassword'), 256) WHERE username = 'water_officer';
+  ```
+- Rerunning `admin_accounts.sql` does NOT change existing accounts (due to
+`INSERT IGNORE`).
+
+- **Citizen accounts**: The four optional demo citizen accounts from
+`sample_data.sql` (`ayesha@example.com`/etc. with `citizen123`) remain
+separately documented and distinct from administrator accounts.
+
+- **Password hashing**: Uses SHA-256(salt + password) matching the existing Java
+algorithm. A new salt is 16 random bytes represented as 32 hex characters;
+the hash is SHA-256 of the UTF-8 concatenation of salt + password.## Complaint attachments
 
 Citizens may optionally attach evidence to a complaint.
 
